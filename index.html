@@ -3,15 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>RosterBot | Precision Roster Engine</title>
+    <title>RosterBot | PRND SM ROSTER</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');
         
         body { 
             font-family: 'Inter', sans-serif; 
             background-color: #f8fafc; 
             color: #0f172a;
+            position: relative;
+            min-height: 100vh;
             transition: background-color 0.3s ease;
         }
 
@@ -52,6 +54,10 @@
         .shift-D { color: #1d4ed8; font-weight: 800; } 
         .shift-CR { color: #d97706; background-color: #fffbeb !important; font-weight: 800; border: 2px dashed #fbbf24 !important; }
         .shift-L { color: #64748b; font-weight: 800; text-decoration: line-through; opacity: 0.5; }
+        .shift-M { color: #0d9488; font-weight: 800; } 
+        .shift-N { color: #4338ca; font-weight: 800; } 
+        .shift-MD { color: #ea580c; font-weight: 800; } 
+        .shift-ON { color: #e11d48; font-weight: 800; } 
         
         /* Purple Manual Tweaks */
         .is-tweak { 
@@ -119,12 +125,12 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.35rem !important; /* Scaled up for mobile screenshots */
+            font-size: 1.35rem !important; 
             padding: 0.5rem 0;
         }
         @media (min-width: 640px) {
             .preview-table-container .preview-cell {
-                font-size: 1.85rem !important; /* Scaled up for desktop screenshots */
+                font-size: 1.85rem !important; 
                 padding: 0.75rem 0;
             }
         }
@@ -132,7 +138,11 @@
         /* Usual proper shifts (D, MN, O) -> Black text */
         .preview-table-container .preview-cell.shift-D,
         .preview-table-container .preview-cell.shift-MN,
-        .preview-table-container .preview-cell.shift-O {
+        .preview-table-container .preview-cell.shift-O,
+        .preview-table-container .preview-cell.shift-M,
+        .preview-table-container .preview-cell.shift-N,
+        .preview-table-container .preview-cell.shift-MD,
+        .preview-table-container .preview-cell.shift-ON {
             color: #000000 !important;
         }
         /* Rest (R) -> Green text */
@@ -153,6 +163,16 @@
         .preview-table-container .preview-cell.shift-L {
             color: #94a3b8 !important;
             text-decoration: line-through;
+        }
+
+        /* Absolute Contextual Overlay Alignment */
+        #shift-selector-popup {
+            position: absolute;
+            z-index: 100;
+            width: 320px;
+            filter: drop-shadow(0 20px 25px rgba(0, 0, 0, 0.15));
+            border: 1px solid #e2e8f0;
+            pointer-events: auto;
         }
 
         .custom-scrollbar::-webkit-scrollbar { height: 6px; }
@@ -181,7 +201,13 @@
 
             <!-- Dashboard Options -->
             <div class="flex flex-wrap items-center gap-2 sm:gap-3 w-full xl:w-auto animate-fade">
-                <div onclick="toggleLayout()" class="bg-white p-1 rounded-2xl border border-slate-200 flex items-center shadow-sm cursor-pointer mr-2">
+                <!-- Selector Mode Indicator/Toggle -->
+                <div onclick="toggleEditMode()" class="bg-white p-1.5 rounded-2xl border border-slate-200 flex items-center shadow-sm cursor-pointer mr-2">
+                    <div id="popup-mode-btn" class="px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all bg-indigo-600 text-white shadow-md">Grid Edit</div>
+                    <div id="keyboard-mode-btn" class="px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all text-slate-400">Keyboard Edit</div>
+                </div>
+
+                <div onclick="toggleLayout()" class="bg-white p-1.5 rounded-2xl border border-slate-200 flex items-center shadow-sm cursor-pointer mr-2">
                     <div id="d-btn" class="px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all bg-indigo-600 text-white shadow-md">Desktop</div>
                     <div id="m-btn" class="px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all text-slate-400">Mobile</div>
                 </div>
@@ -223,22 +249,57 @@
         </div>
     </div>
 
-    <!-- Full Screen Preview Overlay (Screenshot-Ready Layout) -->
-    <div id="preview-overlay" class="p-6 md:p-10">
-        <div class="max-w-[100%] mx-auto">
-            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4 px-4">
-                <div>
-                    <h2 class="text-3xl font-black text-slate-900 tracking-tighter uppercase italic">PRND Roster Snapshot</h2>
-                    <p id="preview-date-range" class="text-xs font-bold text-slate-400 uppercase tracking-widest"></p>
-                </div>
-                <button onclick="exitPreview()" class="w-full sm:w-auto px-8 py-4 bg-slate-900 text-white rounded-2xl font-black uppercase text-xs shadow-xl tracking-wider active:scale-95 transition-all">Close Preview</button>
+    <!-- Contextual Shift Selector Popup (Overlay Center-Aligned with Target Cell) -->
+    <div id="shift-selector-popup" class="hidden bg-white rounded-[2rem] p-6 shadow-2xl animate-fade">
+        <div class="flex justify-between items-center mb-4 gap-2">
+            <div>
+                <h3 id="popup-title-target" class="text-[9px] font-black text-slate-400 uppercase tracking-wider">Quick Assignment</h3>
+                <p id="popup-subtitle-target" class="text-[11px] font-extrabold text-slate-900 leading-tight">Edit Shift</p>
             </div>
+            <button onclick="switchModeFromPopup()" class="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 rounded-xl font-bold text-[8px] text-indigo-700 uppercase tracking-wider transition-colors">
+                ⌨️ Key Edit
+            </button>
+        </div>
+        
+        <!-- Reordered 3x3 Matrix Grid (MD, ON, L, D, MN, O, M, CR, N) -->
+        <div class="grid grid-cols-3 gap-2 mb-4">
+            <button onclick="selectShiftFromPopup('MD')" class="py-3 bg-orange-50 text-orange-700 font-extrabold rounded-xl hover:bg-orange-100 text-sm transition-colors shadow-sm">MD</button>
+            <button onclick="selectShiftFromPopup('ON')" class="py-3 bg-rose-50 text-rose-700 font-extrabold rounded-xl hover:bg-rose-100 text-sm transition-colors shadow-sm">ON</button>
+            <button onclick="selectShiftFromPopup('L')" class="py-3 bg-slate-100 text-slate-700 font-extrabold rounded-xl hover:bg-slate-200 text-sm transition-colors shadow-sm">L</button>
+            
+            <button onclick="selectShiftFromPopup('D')" class="py-3 bg-blue-50 text-blue-700 font-extrabold rounded-xl hover:bg-blue-100 text-sm transition-colors shadow-sm">D</button>
+            <button onclick="selectShiftFromPopup('MN')" class="py-3 bg-purple-50 text-purple-700 font-extrabold rounded-xl hover:bg-purple-100 text-sm transition-colors shadow-sm">MN</button>
+            <button onclick="selectShiftFromPopup('O')" class="py-3 bg-emerald-50 text-emerald-700 font-extrabold rounded-xl hover:bg-emerald-100 text-sm transition-colors shadow-sm">O</button>
+            
+            <button onclick="selectShiftFromPopup('M')" class="py-3 bg-teal-50 text-teal-700 font-extrabold rounded-xl hover:bg-teal-100 text-sm transition-colors shadow-sm">M</button>
+            <button onclick="selectShiftFromPopup('CR')" class="py-3 bg-amber-50 text-amber-700 font-extrabold rounded-xl hover:bg-amber-100 text-sm transition-colors shadow-sm">CR</button>
+            <button onclick="selectShiftFromPopup('N')" class="py-3 bg-indigo-50 text-indigo-700 font-extrabold rounded-xl hover:bg-indigo-100 text-sm transition-colors shadow-sm">N</button>
+        </div>
+        
+        <div class="flex gap-2">
+            <button onclick="selectShiftFromPopup('')" class="flex-1 py-2.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl font-bold uppercase text-[9px] tracking-wider transition-colors shadow-sm">Clear</button>
+            <button onclick="closeModals()" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl font-bold uppercase text-[9px] tracking-wider transition-colors">Close</button>
+        </div>
+    </div>
+
+    <!-- Minimal Full Screen Preview Overlay (Screenshot-Ready Layout) -->
+    <div id="preview-overlay" class="p-4 md:p-8">
+        <div class="max-w-[100%] mx-auto">
+            <!-- Header Block with Requested Titles & Dates -->
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 px-4 gap-4">
+                <div>
+                    <h2 class="text-3xl font-black text-slate-900 tracking-tighter uppercase italic">PRND SM ROSTER</h2>
+                    <p id="preview-date-range" class="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1"></p>
+                </div>
+                <button onclick="exitPreview()" class="w-full sm:w-auto px-6 py-3 bg-slate-900 hover:bg-black text-white rounded-xl font-black uppercase text-xs shadow-md tracking-wider active:scale-95 transition-all">Close Preview</button>
+            </div>
+            
+            <!-- Roster Table -->
             <div class="bg-white border-2 border-slate-200 rounded-[2rem] overflow-hidden">
                 <div id="preview-table-container" class="preview-table-container roster-wrapper">
-                    <!-- Clean static content generated by enterPreview() -->
+                    <!-- Pure static table content -->
                 </div>
             </div>
-            <p class="mt-6 text-center text-[10px] font-black text-slate-300 uppercase tracking-[0.5em]">Generated by RosterBot Precision Engine</p>
         </div>
     </div>
 
@@ -268,13 +329,15 @@
     <script>
         // --- Persistence Layer ---
         let staff = [
-            { id: '1', name: 'PK', restDay: 2 },
-            { id: '2', name: 'SS', restDay: 3 },
-            { id: '3', name: 'AG', restDay: 4 },
-            { id: '4', name: 'RR', restDay: 5 }
+            { id: '3', name: 'AG', restDay: 4 }, // Thu
+            { id: '1', name: 'PK', restDay: 2 }, // Tue
+            { id: '2', name: 'SS', restDay: 3 }, // Wed
+            { id: '4', name: 'RR', restDay: 5 }  // Fri
         ];
         let registry = {}; 
         let isMobile = false;
+        let editMode = 'popup'; // 'popup' or 'keyboard'
+        let currentTargetCell = null; // Stores currently selected cell {name, date}
 
         const PATTERN = ['R', 'D', 'MN', 'O', 'D', 'MN', 'O'];
         const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -298,6 +361,24 @@
                 mBtn.className = 'px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all text-slate-400';
             }
             renderTable();
+        }
+
+        function toggleEditMode() {
+            setEditMode(editMode === 'popup' ? 'keyboard' : 'popup');
+        }
+
+        function setEditMode(mode) {
+            editMode = mode;
+            const popupBtn = document.getElementById('popup-mode-btn');
+            const keyboardBtn = document.getElementById('keyboard-mode-btn');
+            if (editMode === 'popup') {
+                popupBtn.className = 'px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all bg-indigo-600 text-white shadow-md';
+                keyboardBtn.className = 'px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all text-slate-400';
+            } else {
+                keyboardBtn.className = 'px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all bg-indigo-600 text-white shadow-md';
+                popupBtn.className = 'px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all text-slate-400';
+            }
+            renderTable(); // Update input readonly status
         }
 
         function renderStaff() {
@@ -358,8 +439,14 @@
                 dates.forEach(d => {
                     const key = `${p.name}-${d.iso}`;
                     const entry = registry[key] || { val: '', tweak: false };
+                    
+                    const isReadOnly = editMode === 'popup' ? 'readonly' : '';
+                    
                     html += `<td class="p-0 border-r border-slate-50">
-                        <input type="text" id="cell-${key}" value="${entry.val}" oninput="tweakCell('${p.name}','${d.iso}',this.value)" placeholder="-" class="cell-input w-full p-2 text-center bg-transparent font-black uppercase text-sm transition-all ${entry.tweak?'is-tweak':''} shift-${entry.val}">
+                        <input type="text" id="cell-${key}" value="${entry.val}" ${isReadOnly}
+                            onclick="handleCellClick('${p.name}','${d.iso}', event)"
+                            oninput="tweakCell('${p.name}','${d.iso}',this.value)" placeholder="-" 
+                            class="cell-input w-full p-2 text-center bg-transparent font-black uppercase text-sm transition-all ${entry.tweak?'is-tweak':''} shift-${entry.val} cursor-pointer">
                     </td>`;
                 });
                 html += `</tr>`;
@@ -370,6 +457,77 @@
             html += `</tr></tbody>`;
             table.innerHTML = html;
             validate();
+        }
+
+        // --- Interaction Handler (Overlay Alignment Centered on Target) ---
+        function handleCellClick(name, date, event) {
+            if (editMode === 'popup') {
+                currentTargetCell = { name, date };
+                
+                // Update subtitle with details
+                const formattedDate = new Date(date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+                document.getElementById('popup-subtitle-target').innerText = `${name} on ${formattedDate}`;
+                
+                const popup = document.getElementById('shift-selector-popup');
+                
+                // Open and render layout coordinates first
+                popup.classList.remove('hidden');
+
+                // Retrieve clicked element boundaries
+                const rect = event.target.getBoundingClientRect();
+                const scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
+                const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+
+                // Explicit Popup Dimensions
+                const popupWidth = 320;
+                const popupHeight = 250;
+
+                // Centered placement: Overlay the exact middle of the popup directly over the center of the cell
+                let targetLeft = rect.left + scrollLeft + (rect.width / 2) - (popupWidth / 2);
+                let targetTop = rect.top + scrollTop + (rect.height / 2) - (popupHeight / 2);
+
+                // Viewport boundary collision metrics
+                const viewportWidth = window.innerWidth;
+                const viewportHeight = window.innerHeight;
+
+                // Horizontal alignment lock limits
+                if (targetLeft < 10) {
+                    targetLeft = 10;
+                } else if (targetLeft + popupWidth > viewportWidth - 10) {
+                    targetLeft = viewportWidth - popupWidth - 10;
+                }
+
+                // Vertical alignment lock limits
+                if (targetTop < scrollTop + 10) {
+                    targetTop = scrollTop + 10;
+                } else if (targetTop + popupHeight > scrollTop + viewportHeight - 10) {
+                    targetTop = scrollTop + viewportHeight - popupHeight - 10;
+                }
+
+                // Apply targeted coordinate style maps
+                popup.style.top = `${targetTop}px`;
+                popup.style.left = `${targetLeft}px`;
+            }
+        }
+
+        function selectShiftFromPopup(val) {
+            if (currentTargetCell) {
+                tweakCell(currentTargetCell.name, currentTargetCell.date, val);
+                closeModals();
+            }
+        }
+
+        function switchModeFromPopup() {
+            closeModals();
+            setEditMode('keyboard');
+            if (currentTargetCell) {
+                const key = `${currentTargetCell.name}-${currentTargetCell.date}`;
+                const el = document.getElementById(`cell-${key}`);
+                if (el) {
+                    el.focus();
+                    el.select();
+                }
+            }
         }
 
         function tweakCell(name, date, val) {
@@ -456,14 +614,18 @@
             }
         }
 
-        // --- Screenshot Optimized Preview Mode (v18.0 Refined Colors & Text Scaling) ---
+        // --- Screenshot Optimized Preview Mode ---
         function enterPreview() {
             const start = new Date(document.getElementById('start-date').value);
             const days = parseInt(document.getElementById('days-count').value);
-            document.getElementById('preview-date-range').innerText = `Roster Windows: ${start.toLocaleDateString('en-GB', { dateStyle: 'medium' })} to ${new Date(dIso(start, days-1)).toLocaleDateString('en-GB', { dateStyle: 'medium' })}`;
+            
+            // Format Roster Period date range
+            const startDateStr = start.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+            const endDateStr = new Date(dIso(start, days-1)).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+            document.getElementById('preview-date-range').innerText = `Period: ${startDateStr} - ${endDateStr}`;
             
             const currentMode = isMobile ? 'mode-mobile' : 'mode-desktop';
-            document.getElementById('preview-overlay').className = `${currentMode} fixed inset-0 bg-white z-[1000] overflow-auto p-4 md:p-10`;
+            document.getElementById('preview-overlay').className = `${currentMode} fixed inset-0 bg-white z-[1000] overflow-auto p-4 md:p-8`;
 
             let html = `<table class="w-full border-collapse"><thead><tr class="bg-slate-50 border-b-2 border-slate-200">
                 <th class="sticky-col text-left font-black text-slate-900 uppercase text-[10px] px-8 bg-slate-50">Personnel</th>`;
@@ -509,10 +671,14 @@
         // --- Actions ---
         function extendPrompt() { document.getElementById('extend-modal').classList.remove('hidden'); }
         function resetToPatternPrompt() { document.getElementById('reset-modal').classList.remove('hidden'); }
+        
         function closeModals() { 
             document.getElementById('extend-modal').classList.add('hidden'); 
             document.getElementById('reset-modal').classList.add('hidden'); 
+            document.getElementById('shift-selector-popup').classList.add('hidden'); 
+            currentTargetCell = null;
         }
+        
         function doExtend() {
             const add = parseInt(document.getElementById('ext-val').value) || 7;
             document.getElementById('days-count').value = parseInt(document.getElementById('days-count').value) + add;
