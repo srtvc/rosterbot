@@ -1,4 +1,3 @@
-```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -348,4 +347,512 @@
             { id: '4', name: 'RR', restDay: 5 }  // Fri
         ];
         let registry = {}; 
-        let isM
+        let isMobile = false;
+        let editMode = 'popup'; 
+        let currentTargetCell = null; 
+
+        const PATTERN = ['R', 'D', 'MN', 'O', 'D', 'MN', 'O'];
+        const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+        // Bootstrapping: Sychronously render default layout so that the user immediately has an operational interface
+        document.getElementById('start-date').valueAsDate = new Date();
+        renderStaff();
+        renderTable();
+
+        // --- Storage Management Engine ---
+        let db = null;
+        let auth = null;
+        let userId = null;
+        let firebaseConfig = null;
+        let appId = typeof __app_id !== 'undefined' ? __app_id : 'rosterbot-app-v28';
+
+        function updateSyncBadge(status) {
+            const el = document.getElementById('cloud-status');
+            if (!el) return;
+            if (status === 'syncing') {
+                el.innerText = '☁️ Syncing...';
+                el.className = 'text-[9px] font-black text-amber-500 bg-amber-50 px-2 py-0.5 rounded-full uppercase tracking-wider animate-pulse';
+            } else if (status === 'saved') {
+                el.innerText = '☁️ Cloud Saved';
+                el.className = 'text-[9px] font-black text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full uppercase tracking-wider';
+            } else {
+                el.innerText = '☁️ Local Mode';
+                el.className = 'text-[9px] font-black text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full uppercase tracking-wider';
+            }
+        }
+
+        // Save layout configurations in Firestore Private path (Adheres strictly to Rule 1 & Rule 3)
+        async function saveState() {
+            if (!userId || !db) return;
+            updateSyncBadge('syncing');
+            try {
+                const docRef = doc(db, 'artifacts', appId, 'users', userId, 'roster', 'state');
+                await setDoc(docRef, { staff, registry });
+                updateSyncBadge('saved');
+            } catch (e) {
+                console.warn("Cloud save failed, maintaining local state:", e);
+                updateSyncBadge('local');
+            }
+        }
+
+        // Retrieve state safely on load
+        async function loadState() {
+            if (!userId || !db) return;
+            updateSyncBadge('syncing');
+            try {
+                const docRef = doc(db, 'artifacts', appId, 'users', userId, 'roster', 'state');
+                const docSnap = await getDoc(docRef);
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    if (data.staff) staff = data.staff;
+                    if (data.registry) registry = data.registry;
+                }
+                updateSyncBadge('saved');
+            } catch (e) {
+                console.warn("Cloud load failed, executing locally:", e);
+                updateSyncBadge('local');
+            }
+            renderStaff();
+            renderTable();
+        }
+
+        // --- Safe Asynchronous Non-Blocking Auth & Sync Loader ---
+        async function setupCloudSync() {
+            // Check if Cloud environment variables exist and are populated
+            if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+                updateSyncBadge('local');
+                return;
+            }
+
+            try {
+                firebaseConfig = JSON.parse(__firebase_config);
+                // Validate apiKey configuration to bypass invalid desktop testing environments
+                if (!firebaseConfig.apiKey) {
+                    updateSyncBadge('local');
+                    return;
+                }
+
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                // Authenticate asynchronously
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        loadState();
+                    } else {
+                        updateSyncBadge('local');
+                    }
+                });
+
+            } catch (e) {
+                console.warn("Firebase Auth blocked or misconfigured. Falling back silently to standard Local Mode.", e);
+                updateSyncBadge('local');
+            }
+        }
+
+        // Run Cloud configurations in a separate async thread without blocking page loads
+        setupCloudSync();
+
+        // --- Layout Toggling ---
+        function toggleLayout() {
+            isMobile = !isMobile;
+            const root = document.getElementById('body-root');
+            const dBtn = document.getElementById('d-btn');
+            const mBtn = document.getElementById('m-btn');
+            if (isMobile) {
+                root.classList.replace('mode-desktop', 'mode-mobile');
+                mBtn.className = 'px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all bg-indigo-600 text-white shadow-md';
+                dBtn.className = 'px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all text-slate-400';
+            } else {
+                root.classList.replace('mode-mobile', 'mode-desktop');
+                dBtn.className = 'px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all bg-indigo-600 text-white shadow-md';
+                mBtn.className = 'px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all text-slate-400';
+            }
+            renderTable();
+        }
+
+        function toggleEditMode() {
+            setEditMode(editMode === 'popup' ? 'keyboard' : 'popup');
+        }
+
+        function setEditMode(mode) {
+            editMode = mode;
+            const popupBtn = document.getElementById('popup-mode-btn');
+            const keyboardBtn = document.getElementById('keyboard-mode-btn');
+            if (editMode === 'popup') {
+                popupBtn.className = 'px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all bg-indigo-600 text-white shadow-md';
+                keyboardBtn.className = 'px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all text-slate-400';
+            } else {
+                keyboardBtn.className = 'px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all bg-indigo-600 text-white shadow-md';
+                popupBtn.className = 'px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all text-slate-400';
+            }
+            renderTable(); 
+        }
+
+        // --- Personnel Matrix Layouts ---
+        function renderStaff() {
+            const container = document.getElementById('staff-list');
+            if (!container) return;
+            container.innerHTML = '';
+            staff.forEach((p, i) => {
+                const div = document.createElement('div');
+                div.className = 'flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-100 transition-all hover:border-indigo-300';
+                div.innerHTML = `
+                    <div class="flex flex-col">
+                        <button onclick="moveStaff(${i},-1)" class="text-slate-300 hover:text-indigo-600 ${i===0?'invisible':''}"><svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path d="M14.707 12.707a1 1 0 01-1.414 0L10 9.414l-3.293 3.293a1 1 0 01-1.414-1.414l4-4a1 1 0 011.414 0l4 4a1 1 0 010 1.414z"></path></svg></button>
+                        <button onclick="moveStaff(${i},1)" class="text-slate-300 hover:text-indigo-600 ${i===staff.length-1?'invisible':''}"><svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"></path></svg></button>
+                    </div>
+                    <input type="text" value="${p.name}" onchange="updateName(${i}, this.value)" class="flex-1 bg-transparent font-black text-slate-800 outline-none text-xs min-w-0">
+                    <select onchange="updateRestDay(${i}, this.value)" class="bg-white border-none rounded-lg text-[8px] font-black text-slate-400 p-2 outline-none ring-1 ring-slate-100">
+                        ${WEEKDAYS.map((d,idx) => `<option value="${idx}" ${p.restDay===idx?'selected':''}>${d}</option>`).join('')}
+                    </select>
+                    <button onclick="staff.splice(${i},1); renderStaff(); renderTable(); saveState();" class="text-slate-200 hover:text-red-500 p-1">×</button>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function updateRestDay(idx, val) {
+            staff[idx].restDay = parseInt(val);
+            renderTable();
+            saveState();
+        }
+
+        function updateName(idx, val) {
+            const old = staff[idx].name; const next = val.toUpperCase(); staff[idx].name = next;
+            Object.keys(registry).forEach(k => { if(k.startsWith(old+'-')){ registry[next+'-'+k.split('-').slice(1).join('-')] = registry[k]; delete registry[k]; } });
+            renderTable();
+            saveState();
+        }
+
+        function moveStaff(idx, dir) { 
+            [staff[idx], staff[idx+dir]] = [staff[idx+dir], staff[idx]]; 
+            renderStaff(); 
+            renderTable(); 
+            saveState();
+        }
+
+        function addStaff() { 
+            staff.push({ id: Date.now().toString(), name: 'NEW', restDay: 0 }); 
+            renderStaff(); 
+            renderTable(); 
+            saveState();
+        }
+
+        function renderTable() {
+            const startDate = new Date(document.getElementById('start-date').value);
+            const days = parseInt(document.getElementById('days-count').value);
+            const table = document.getElementById('roster-table');
+            if (!table) return;
+            const dates = [];
+            for(let i=0; i<days; i++) {
+                const d = new Date(startDate); d.setDate(startDate.getDate() + i);
+                dates.push({ iso: d.toISOString().split('T')[0], day: d.getDate(), month: d.toLocaleDateString('en-GB', { month: 'short' }), weekday: WEEKDAYS[d.getDay()] });
+            }
+            
+            let html = `<thead><tr class="bg-slate-50 border-b border-slate-200">
+                <th class="sticky-col text-left font-black text-slate-400 uppercase text-[8px] tracking-widest px-8 bg-slate-50">Personnel</th>`;
+            dates.forEach(d => {
+                html += `<th class="p-4 text-center border-r border-slate-100 min-w-[85px] sm:min-w-[110px]">
+                    <div class="text-[9px] text-indigo-500 font-black tracking-tighter">${d.weekday}</div>
+                    <div class="text-slate-900 font-black text-xs">${d.day} ${d.month}</div>
+                </th>`;
+            });
+            html += `</tr></thead><tbody class="divide-y divide-slate-100">`;
+            
+            staff.forEach(p => {
+                html += `<tr><td class="sticky-col font-black text-slate-700 transition-all text-xs sm:text-sm px-8">
+                    ${p.name}
+                    <div class="text-[7px] text-indigo-300 uppercase font-black mt-1 tracking-widest">${WEEKDAYS[p.restDay]} Anchor</div>
+                </td>`;
+                dates.forEach(d => {
+                    const key = `${p.name}-${d.iso}`;
+                    const entry = registry[key] || { val: '', tweak: false };
+                    
+                    const isReadOnly = editMode === 'popup' ? 'readonly' : '';
+                    
+                    html += `<td class="p-0 border-r border-slate-50">
+                        <input type="text" id="cell-${key}" value="${entry.val}" ${isReadOnly}
+                            onclick="handleCellClick('${p.name}','${d.iso}', event)"
+                            oninput="tweakCell('${p.name}','${d.iso}',this.value)" placeholder="-" 
+                            class="cell-input w-full p-2 text-center bg-transparent font-black uppercase text-sm transition-all ${entry.tweak?'is-tweak':''} shift-${entry.val} cursor-pointer">
+                    </td>`;
+                });
+                html += `</tr>`;
+            });
+            
+            html += `<tr class="bg-slate-900 text-white"><td class="sticky-col !bg-slate-900 font-black text-[9px] uppercase text-slate-500 italic tracking-[0.2em] px-8">Status</td>`;
+            dates.forEach(d => html += `<td id="cov-${d.iso}" class="p-2 text-center text-[8px] font-black">-</td>`);
+            html += `</tr></tbody>`;
+            table.innerHTML = html;
+            validate();
+        }
+
+        // --- Contextual Selector Popup Mechanics ---
+        function handleCellClick(name, date, event) {
+            if (editMode === 'popup') {
+                currentTargetCell = { name, date };
+                
+                const formattedDate = new Date(date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+                document.getElementById('popup-subtitle-target').innerText = `${name} on ${formattedDate}`;
+                
+                const popup = document.getElementById('shift-selector-popup');
+                popup.classList.remove('hidden');
+
+                const rect = event.target.getBoundingClientRect();
+                const scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
+                const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+
+                const popupWidth = 320;
+                const popupHeight = 250;
+
+                let targetLeft = rect.left + scrollLeft + (rect.width / 2) - (popupWidth / 2);
+                let targetTop = rect.top + scrollTop + (rect.height / 2) - (popupHeight / 2);
+
+                const viewportWidth = window.innerWidth;
+                const viewportHeight = window.innerHeight;
+
+                if (targetLeft < 10) {
+                    targetLeft = 10;
+                } else if (targetLeft + popupWidth > viewportWidth - 10) {
+                    targetLeft = viewportWidth - popupWidth - 10;
+                }
+
+                if (targetTop < scrollTop + 10) {
+                    targetTop = scrollTop + 10;
+                } else if (targetTop + popupHeight > scrollTop + viewportHeight - 10) {
+                    targetTop = scrollTop + viewportHeight - popupHeight - 10;
+                }
+
+                popup.style.top = `${targetTop}px`;
+                popup.style.left = `${targetLeft}px`;
+            }
+        }
+
+        function selectShiftFromPopup(val) {
+            if (currentTargetCell) {
+                tweakCell(currentTargetCell.name, currentTargetCell.date, val);
+                closeModals();
+            }
+        }
+
+        function switchModeFromPopup() {
+            closeModals();
+            setEditMode('keyboard');
+            if (currentTargetCell) {
+                const key = `${currentTargetCell.name}-${currentTargetCell.date}`;
+                const el = document.getElementById(`cell-${key}`);
+                if (el) {
+                    el.focus();
+                    el.select();
+                }
+            }
+        }
+
+        function tweakCell(name, date, val) {
+            const key = `${name}-${date}`; const up = val.toUpperCase();
+            if (up === 'L') {
+                const prevD = new Date(date); prevD.setDate(prevD.getDate()-1);
+                const prevIso = prevD.toISOString().split('T')[0];
+                if (registry[`${name}-${prevIso}`]?.val === 'MN') delete registry[`${name}-${prevIso}`];
+            }
+            if (up === '') delete registry[key]; else registry[key] = { val: up, tweak: true };
+            renderTable();
+            saveState();
+        }
+
+        // --- Solver Architecture ---
+        function runTacticalSolver() {
+            const start = new Date(document.getElementById('start-date').value);
+            const days = parseInt(document.getElementById('days-count').value);
+            const buffer = {};
+            const debt = {};
+            for(let i=0; i<days; i++) {
+                const ds = dIso(start, i);
+                const currDate = new Date(start); currDate.setDate(start.getDate() + i);
+                const weekday = currDate.getDay();
+
+                let dayAsgn = {};
+                staff.forEach(p => { if(registry[`${p.name}-${ds}`]?.tweak) dayAsgn[p.name] = registry[`${p.name}-${ds}`].val; });
+                if (i > 0) {
+                    const pds = dIso(start, i-1);
+                    staff.forEach(p => { if (buffer[`${p.name}-${pds}`] === 'MN' && !dayAsgn[p.name]) dayAsgn[p.name] = 'O'; });
+                }
+                staff.forEach(p => {
+                    if (dayAsgn[p.name]) return;
+                    
+                    const nextDate = new Date(currDate); nextDate.setDate(currDate.getDate() + 1);
+                    const nds = nextDate.toISOString().split('T')[0];
+                    const tomorrowIsLeave = (registry[`${p.name}-${nds}`]?.val === 'L' && registry[`${p.name}-${nds}`]?.tweak);
+
+                    let idl = PATTERN[(weekday - p.restDay + 7) % 7];
+                    
+                    if (idl === 'MN' && tomorrowIsLeave) {
+                        idl = 'D'; 
+                    }
+
+                    if (idl === 'O' && i > 0 && buffer[`${p.name}-${dIso(start, i-1)}`] !== 'MN') idl = 'D';
+                    dayAsgn[p.name] = idl;
+                });
+                const mand = ['D', 'MN', 'O']; 
+                let miss = mand.filter(s => !Object.values(dayAsgn).includes(s));
+                if (miss.length > 0) miss.forEach(m => {
+                    let cand = staff.find(p => dayAsgn[p.name] === 'D' && Object.values(dayAsgn).filter(v => v==='D').length > 1 && !registry[`${p.name}-${ds}`]?.tweak);
+                    if (!cand) {
+                        cand = staff.find(p => dayAsgn[p.name] === 'R' && !registry[`${p.name}-${ds}`]?.tweak);
+                        if (cand) debt[cand.name] = (debt[cand.name] || 0) + 1;
+                    }
+                    if (cand) dayAsgn[cand.name] = m;
+                });
+                staff.forEach(p => {
+                    if (debt[p.name] > 0 && !registry[`${p.name}-${ds}`]?.tweak) {
+                        const cur = dayAsgn[p.name];
+                        const surp = Object.values(dayAsgn).filter(v => v === cur).length;
+                        const pds = i > 0 ? dIso(start, i-1) : null;
+                        if (surp > 1 && !(cur === 'O' && buffer[`${p.name}-${pds}`] === 'MN') && !['R','L'].includes(cur)) {
+                            dayAsgn[p.name] = 'CR'; debt[p.name]--;
+                        }
+                    }
+                });
+                staff.forEach(p => buffer[`${p.name}-${ds}`] = dayAsgn[p.name]);
+            }
+            Object.keys(buffer).forEach(k => { if(!registry[k]?.tweak) registry[k] = { val: buffer[k], tweak: false }; });
+            renderTable();
+            saveState();
+        }
+
+        function dIso(s, o) { const d = new Date(s); d.setDate(d.getDate()+o); return d.toISOString().split('T')[0]; }
+
+        function validate() {
+            const start = new Date(document.getElementById('start-date').value);
+            const days = parseInt(document.getElementById('days-count').value);
+            for(let i=0; i<days; i++) {
+                const ds = dIso(start, i); const cnts = { D: 0, MN: 0, O: 0 };
+                staff.forEach(p => { const v = registry[`${p.name}-${ds}`]?.val; if(cnts.hasOwnProperty(v)) cnts[v]++; });
+                const el = document.getElementById(`cov-${ds}`); if(!el) continue;
+                const miss = ['D', 'MN', 'O'].filter(s => cnts[s] === 0);
+                el.innerHTML = miss.length > 0 ? `<span class="text-red-400">GAP</span>` : `<span class="opacity-40 tracking-widest uppercase">Secure</span>`;
+            }
+        }
+
+        // --- Screenshot Optimized Preview Mode ---
+        function enterPreview() {
+            const start = new Date(document.getElementById('start-date').value);
+            const days = parseInt(document.getElementById('days-count').value);
+            
+            const startDateStr = start.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+            const endDateStr = new Date(dIso(start, days-1)).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+            document.getElementById('preview-date-range').innerText = `Period: ${startDateStr} - ${endDateStr}`;
+            
+            const currentMode = isMobile ? 'mode-mobile' : 'mode-desktop';
+            document.getElementById('preview-overlay').className = `${currentMode} fixed inset-0 bg-white z-[1000] overflow-auto p-4 md:p-8`;
+
+            let html = `<table class="w-full border-collapse"><thead><tr class="bg-slate-50 border-b-2 border-slate-200">
+                <th class="sticky-col text-left font-black text-slate-900 uppercase text-[10px] px-8 bg-slate-50">Personnel</th>`;
+            
+            const dates = [];
+            for(let i=0; i<days; i++) {
+                const d = new Date(start); d.setDate(start.getDate() + i);
+                const weekday = WEEKDAYS[d.getDay()];
+                dates.push({ iso: d.toISOString().split('T')[0], day: d.getDate() });
+                html += `<th class="p-4 text-center border-r border-slate-200 min-w-[85px] sm:min-w-[110px]">
+                    <div class="text-[9px] text-indigo-600 font-black">${weekday}</div>
+                    <div class="text-slate-900 font-black text-sm">${d.getDate()}</div>
+                </th>`;
+            }
+            html += `</tr></thead><tbody class="divide-y divide-slate-200">`;
+            
+            staff.forEach(p => {
+                html += `<tr><td class="sticky-col font-black text-slate-800 text-sm px-8 bg-white">${p.name}</td>`;
+                dates.forEach(d => {
+                    const key = `${p.name}-${d.iso}`;
+                    const entry = registry[key];
+                    const val = entry?.val || '-';
+                    const tweakClass = entry?.tweak ? 'is-tweak-preview' : '';
+                    
+                    html += `<td class="p-0 border-r border-slate-100 bg-white">
+                        <div class="preview-cell shift-${val} ${tweakClass}">${val}</div>
+                    </td>`;
+                });
+                html += `</tr>`;
+            });
+            html += `</tbody></table>`;
+            
+            document.getElementById('preview-table-container').innerHTML = html;
+            document.getElementById('preview-overlay').style.display = 'block';
+            document.body.classList.add('preview-active');
+        }
+
+        function exitPreview() {
+            document.getElementById('preview-overlay').style.display = 'none';
+            document.body.classList.remove('preview-active');
+        }
+
+        // --- Actions & Prompt Handlers ---
+        function extendPrompt() { document.getElementById('extend-modal').classList.remove('hidden'); }
+        function resetToPatternPrompt() { document.getElementById('reset-modal').classList.remove('hidden'); }
+        
+        function closeModals() { 
+            document.getElementById('extend-modal').classList.add('hidden'); 
+            document.getElementById('reset-modal').classList.add('hidden'); 
+            document.getElementById('shift-selector-popup').classList.add('hidden'); 
+            currentTargetCell = null;
+        }
+        
+        function doExtend() {
+            const add = parseInt(document.getElementById('ext-val').value) || 7;
+            document.getElementById('days-count').value = parseInt(document.getElementById('days-count').value) + add;
+            closeModals(); 
+            renderTable();
+            saveState();
+        }
+        async function confirmReset() { 
+            registry = {}; 
+            closeModals(); 
+            renderTable(); 
+            await saveState(); 
+        }
+        
+        function exportCSV() {
+            const start = document.getElementById('start-date').value; const days = parseInt(document.getElementById('days-count').value);
+            let csv = "ROSTERBOT\nName";
+            for(let i=0; i<days; i++) csv += `,${dIso(start, i)}`; csv += "\n";
+            staff.forEach(p => { csv += p.name; for(let i=0; i<days; i++) csv += `,${registry[`${p.name}-${dIso(start, i)}`]?.val || ''}`; csv += "\n"; });
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = 'RosterBot_Export.csv'; a.click();
+        }
+
+        // Bind core scope modules safely to global scope for HTML interface mapping
+        window.toggleLayout = toggleLayout;
+        window.toggleEditMode = toggleEditMode;
+        window.enterPreview = enterPreview;
+        window.exitPreview = exitPreview;
+        window.exportCSV = exportCSV;
+        window.resetToPatternPrompt = resetToPatternPrompt;
+        window.extendPrompt = extendPrompt;
+        window.runTacticalSolver = runTacticalSolver;
+        window.addStaff = addStaff;
+        window.moveStaff = moveStaff;
+        window.updateName = updateName;
+        window.handleCellClick = handleCellClick;
+        window.selectShiftFromPopup = selectShiftFromPopup;
+        window.switchModeFromPopup = switchModeFromPopup;
+        window.tweakCell = tweakCell;
+        window.closeModals = closeModals;
+        window.doExtend = doExtend;
+        window.confirmReset = confirmReset;
+        window.updateRestDay = updateRestDay;
+    </script>
+</body>
+</html>
+
+```
