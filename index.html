@@ -237,7 +237,7 @@
                             <label class="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Start Date</label>
                             <input type="date" id="start-date" onchange="renderTable(); saveState();" class="w-full mt-1 p-4 bg-slate-50 border-none rounded-2xl font-bold text-sm outline-none ring-1 ring-slate-100 focus:ring-2 focus:ring-indigo-500 transition-all">
                         </div>
-                        <input type="hidden" id="days-count" value="14">
+                        <input type="hidden" id="days-count" value="7">
                     </div>
                     <div id="staff-list" class="space-y-3 max-h-[400px] overflow-y-auto custom-scrollbar pr-1"></div>
                     <button onclick="addStaff()" class="mt-6 w-full py-4 border-2 border-dashed border-slate-200 rounded-2xl text-[10px] font-black text-slate-400 uppercase hover:border-indigo-400 transition-all">+ Add Member</button>
@@ -343,7 +343,7 @@
         let staff = [
             { id: '3', name: 'AG', restDay: 4 }, // Thu
             { id: '1', name: 'PK', restDay: 2 }, // Tue
-            { id: '2', name: 'SS', restDay: 3 }, // Wed
+            { id: '2', name: 'SK', restDay: 3 }, // Wed
             { id: '4', name: 'RR', restDay: 5 }  // Fri
         ];
         let registry = {}; 
@@ -354,7 +354,7 @@
         const PATTERN = ['R', 'D', 'MN', 'O', 'D', 'MN', 'O'];
         const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-        // Bootstrapping: Sychronously render default layout so that the user immediately has an operational interface
+        // Bootstrapping: Synchronously render default layout so that the user immediately has an operational interface
         document.getElementById('start-date').valueAsDate = new Date();
         renderStaff();
         renderTable();
@@ -527,7 +527,7 @@
         }
 
         function updateName(idx, val) {
-            const old = staff[idx].name; const next = val.toUpperCase(); staff[idx].name = next;
+            const old = staff[idx].name; const next = val.trim(); staff[idx].name = next;
             Object.keys(registry).forEach(k => { if(k.startsWith(old+'-')){ registry[next+'-'+k.split('-').slice(1).join('-')] = registry[k]; delete registry[k]; } });
             renderTable();
             saveState();
@@ -611,7 +611,7 @@
                 const scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
                 const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
 
-                const popupWidth = 320;
+                const popupWidth = 360;
                 const popupHeight = 250;
 
                 let targetLeft = rect.left + scrollLeft + (rect.width / 2) - (popupWidth / 2);
@@ -854,5 +854,3 @@
     </script>
 </body>
 </html>
-
-```
