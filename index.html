@@ -221,6 +221,7 @@
                 <button onclick="enterPreview()" class="px-4 py-3.5 bg-blue-50 text-blue-700 border border-blue-100 rounded-2xl font-bold text-[9px] uppercase tracking-widest hover:bg-blue-100 transition-all">Preview View</button>
                 <button onclick="exportCSV()" class="px-4 py-3.5 bg-white border border-slate-200 rounded-2xl font-bold text-[9px] uppercase tracking-widest hover:bg-slate-50 shadow-sm transition-all">CSV</button>
                 <button onclick="resetToPatternPrompt()" class="px-4 py-3.5 bg-white border border-red-100 text-red-600 rounded-2xl font-bold text-[9px] uppercase tracking-widest hover:bg-red-50 transition-all">Restore</button>
+                <button onclick="clearAllPrompt()" class="px-4 py-3.5 bg-white border border-slate-200 text-slate-700 rounded-2xl font-bold text-[9px] uppercase tracking-widest hover:bg-slate-50 shadow-sm transition-all">Clear All</button>
                 <button onclick="extendPrompt()" class="px-4 py-3.5 bg-slate-900 text-white border border-slate-800 rounded-2xl font-bold text-[9px] uppercase tracking-widest hover:bg-black transition-all">Extend +</button>
                 <button onclick="runTacticalSolver()" class="flex-1 xl:flex-none px-8 py-3.5 bg-indigo-600 text-white rounded-2xl font-black text-xs uppercase tracking-[0.15em] shadow-xl hover:bg-indigo-700 transition-all active:scale-95">
                     Make Roster
@@ -235,7 +236,7 @@
                     <div class="space-y-4 mb-8">
                         <div>
                             <label class="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Start Date</label>
-                            <input type="date" id="start-date" onchange="renderTable(); saveState();" class="w-full mt-1 p-4 bg-slate-50 border-none rounded-2xl font-bold text-sm outline-none ring-1 ring-slate-100 focus:ring-2 focus:ring-indigo-500 transition-all">
+                            <input type="date" id="start-date" onchange="handleDateChange()" class="w-full mt-1 p-4 bg-slate-50 border-none rounded-2xl font-bold text-sm outline-none ring-1 ring-slate-100 focus:ring-2 focus:ring-indigo-500 transition-all">
                         </div>
                         <input type="hidden" id="days-count" value="7">
                     </div>
@@ -333,6 +334,17 @@
         </div>
     </div>
 
+    <div id="clear-modal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-md z-[100] flex items-center justify-center p-6">
+        <div class="bg-white rounded-[2.5rem] p-10 max-w-sm w-full shadow-2xl animate-fade">
+            <h3 class="text-2xl font-black mb-2 text-red-600 tracking-tight italic">Clear All</h3>
+            <p class="text-sm text-slate-500 mb-8 font-medium">Clear all shift assignments and empty the roster?</p>
+            <div class="flex gap-3">
+                <button onclick="closeModals()" class="flex-1 py-4 bg-slate-100 rounded-2xl font-bold text-slate-600 uppercase text-xs">Cancel</button>
+                <button onclick="confirmClearAll()" class="flex-1 py-4 bg-red-600 rounded-2xl font-bold text-white uppercase text-xs shadow-lg shadow-red-100">Clear All</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Persistent Storage & App Logic Script (Gracefully falls back to standalone local execution when offline or on raw desktop files) -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -354,10 +366,10 @@
         const PATTERN = ['R', 'D', 'MN', 'O', 'D', 'MN', 'O'];
         const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-        // Bootstrapping: Synchronously render default layout so that the user immediately has an operational interface
+        // Bootstrapping: Synchronously render default layout and automatically populate baseline roster
         document.getElementById('start-date').valueAsDate = new Date();
         renderStaff();
-        renderTable();
+        runTacticalSolver();
 
         // --- Storage Management Engine ---
         let db = null;
@@ -413,7 +425,11 @@
                 updateSyncBadge('local');
             }
             renderStaff();
-            renderTable();
+            if (!registry || Object.keys(registry).length === 0) {
+                runTacticalSolver();
+            } else {
+                renderTable();
+            }
         }
 
         // --- Safe Asynchronous Non-Blocking Auth & Sync Loader ---
@@ -644,6 +660,10 @@
             }
         }
 
+        function handleDateChange() {
+            runTacticalSolver();
+        }
+
         function switchModeFromPopup() {
             closeModals();
             setEditMode('keyboard');
@@ -799,10 +819,13 @@
         // --- Actions & Prompt Handlers ---
         function extendPrompt() { document.getElementById('extend-modal').classList.remove('hidden'); }
         function resetToPatternPrompt() { document.getElementById('reset-modal').classList.remove('hidden'); }
+        function clearAllPrompt() { document.getElementById('clear-modal').classList.remove('hidden'); }
         
         function closeModals() { 
             document.getElementById('extend-modal').classList.add('hidden'); 
             document.getElementById('reset-modal').classList.add('hidden'); 
+            const clearModal = document.getElementById('clear-modal');
+            if (clearModal) clearModal.classList.add('hidden');
             document.getElementById('shift-selector-popup').classList.add('hidden'); 
             currentTargetCell = null;
         }
@@ -811,14 +834,20 @@
             const add = parseInt(document.getElementById('ext-val').value) || 7;
             document.getElementById('days-count').value = parseInt(document.getElementById('days-count').value) + add;
             closeModals(); 
-            renderTable();
-            saveState();
+            runTacticalSolver();
         }
         async function confirmReset() { 
             registry = {}; 
             closeModals(); 
-            renderTable(); 
+            runTacticalSolver(); 
             await saveState(); 
+        }
+
+        async function confirmClearAll() {
+            registry = {};
+            closeModals();
+            renderTable();
+            await saveState();
         }
         
         function exportCSV() {
@@ -838,8 +867,11 @@
         window.exitPreview = exitPreview;
         window.exportCSV = exportCSV;
         window.resetToPatternPrompt = resetToPatternPrompt;
+        window.clearAllPrompt = clearAllPrompt;
+        window.confirmClearAll = confirmClearAll;
         window.extendPrompt = extendPrompt;
         window.runTacticalSolver = runTacticalSolver;
+        window.handleDateChange = handleDateChange;
         window.addStaff = addStaff;
         window.moveStaff = moveStaff;
         window.updateName = updateName;
