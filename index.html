@@ -40,12 +40,12 @@
             font-size: 0.7rem;
             box-shadow: 6px 0 15px -5px rgba(0,0,0,0.1);
         }
-        .mode-mobile .cell-input, .mode-mobile .preview-cell { min-width: 75px; height: 50px; font-size: 0.75rem; }
+        .mode-mobile .cell-input { min-width: 75px; height: 50px; font-size: 0.75rem; }
 
         /* Desktop Layout Configurations */
         .mode-desktop .main-grid { grid-template-columns: 300px 1fr; }
         .mode-desktop .sticky-col { min-width: 220px; padding: 1.5rem; }
-        .mode-desktop .cell-input, .mode-desktop .preview-cell { min-width: 100px; height: 60px; font-size: 0.875rem; }
+        .mode-desktop .cell-input { min-width: 100px; height: 60px; font-size: 0.875rem; }
 
         /* Workspace Shift Colors */
         .shift-R { color: #be123c; font-weight: 800; } 
@@ -81,57 +81,92 @@
         body.preview-active { overflow: hidden; }
 
         /* --- High-Specificity Preview Mode Color Map Overrides & Text Size Scaling --- */
+        .preview-table-container table {
+            width: auto !important;
+            table-layout: auto !important;
+        }
         .preview-table-container td {
             background-color: #ffffff !important;
+            width: auto !important;
+            white-space: nowrap !important;
+            padding: 0 !important;
         }
         
-        /* Personnel Name Font Size in Preview */
+        /* Compact Personnel Column Width & Font Size in Preview */
+        .preview-table-container th.sticky-col,
         .preview-table-container td.sticky-col {
-            font-size: 1.1rem !important;
+            min-width: 0 !important;
+            width: auto !important;
+            white-space: nowrap !important;
+            padding: 0.4rem 0.65rem !important;
+        }
+        .preview-table-container td.sticky-col {
+            font-size: 1rem !important;
             font-weight: 900 !important;
             color: #0f172a !important;
         }
         @media (min-width: 640px) {
+            .preview-table-container th.sticky-col,
             .preview-table-container td.sticky-col {
-                font-size: 1.45rem !important;
+                padding: 0.5rem 0.85rem !important;
+            }
+            .preview-table-container td.sticky-col {
+                font-size: 1.25rem !important;
             }
         }
 
-        /* Date Header Font Size in Preview */
+        /* Date Header Compact Width & Font Size in Preview */
+        .preview-table-container th {
+            min-width: 0 !important;
+            width: auto !important;
+            white-space: nowrap !important;
+            padding: 0.4rem 0.35rem !important;
+        }
+        @media (min-width: 640px) {
+            .preview-table-container th {
+                padding: 0.5rem 0.5rem !important;
+            }
+        }
+        .preview-table-container th .preview-header-wrap {
+            display: inline-flex;
+            align-items: baseline;
+            gap: 0.25rem;
+        }
         .preview-table-container th div {
-            font-size: 0.85rem !important;
-            line-height: 1.25 !important;
+            font-size: 0.75rem !important;
+            line-height: 1.1 !important;
         }
         @media (min-width: 640px) {
             .preview-table-container th div {
-                font-size: 1.05rem !important;
+                font-size: 0.9rem !important;
             }
         }
         .preview-table-container th .text-slate-900 {
-            font-size: 1.15rem !important;
+            font-size: 0.95rem !important;
         }
         @media (min-width: 640px) {
             .preview-table-container th .text-slate-900 {
-                font-size: 1.5rem !important;
+                font-size: 1.2rem !important;
             }
         }
 
-        /* General Shift Text inside Preview */
+        /* General Shift Text inside Preview - Fit Tightly to Content */
         .preview-table-container .preview-cell {
             background-color: #ffffff !important;
             font-weight: 900;
-            width: 100%;
-            height: 100%;
+            min-width: 0 !important;
+            width: auto !important;
+            height: auto !important;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.35rem !important; 
-            padding: 0.5rem 0;
+            font-size: 1.1rem !important; 
+            padding: 0.4rem 0.35rem !important;
         }
         @media (min-width: 640px) {
             .preview-table-container .preview-cell {
-                font-size: 1.85rem !important; 
-                padding: 0.75rem 0;
+                font-size: 1.45rem !important; 
+                padding: 0.5rem 0.5rem !important;
             }
         }
 
@@ -292,18 +327,20 @@
 
     <!-- Minimal Full Screen Preview Overlay (Screenshot-Ready Layout) -->
     <div id="preview-overlay" class="p-4 md:p-8">
-        <div class="max-w-[100%] mx-auto">
+        <!-- Fixed Top-Right Close Button -->
+        <button onclick="exitPreview()" class="fixed top-4 right-4 z-[1010] px-5 py-2.5 bg-slate-900 hover:bg-black text-white rounded-xl font-black uppercase text-xs shadow-lg tracking-wider active:scale-95 transition-all">Close Preview</button>
+
+        <div class="w-fit max-w-full mx-auto pt-10 sm:pt-2">
             <!-- Header Block with Requested Titles & Dates -->
-            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 px-4 gap-4">
+            <div class="mb-6 px-2">
                 <div>
                     <h2 class="text-3xl font-black text-slate-900 tracking-tighter uppercase italic">PRND SM ROSTER</h2>
                     <p id="preview-date-range" class="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1"></p>
                 </div>
-                <button onclick="exitPreview()" class="w-full sm:w-auto px-6 py-3 bg-slate-900 hover:bg-black text-white rounded-xl font-black uppercase text-xs shadow-md tracking-wider active:scale-95 transition-all">Close Preview</button>
             </div>
             
             <!-- Roster Table -->
-            <div class="bg-white border-2 border-slate-200 rounded-[2rem] overflow-hidden">
+            <div class="bg-white border-2 border-slate-200 rounded-[2rem] overflow-hidden w-fit max-w-full">
                 <div id="preview-table-container" class="preview-table-container roster-wrapper">
                     <!-- Pure static table content -->
                 </div>
@@ -354,9 +391,9 @@
         // --- Core Local State ---
         let staff = [
             { id: '3', name: 'AG', restDay: 4 }, // Thu
-            { id: '1', name: 'PK', restDay: 2 }, // Tue
+            { id: '1', name: 'RR', restDay: 2 }, // Tue
             { id: '2', name: 'SK', restDay: 3 }, // Wed
-            { id: '4', name: 'RR', restDay: 5 }  // Fri
+            { id: '4', name: 'LM', restDay: 5 }  // Fri
         ];
         let registry = {}; 
         let isMobile = false;
@@ -775,30 +812,32 @@
             const currentMode = isMobile ? 'mode-mobile' : 'mode-desktop';
             document.getElementById('preview-overlay').className = `${currentMode} fixed inset-0 bg-white z-[1000] overflow-auto p-4 md:p-8`;
 
-            let html = `<table class="w-full border-collapse"><thead><tr class="bg-slate-50 border-b-2 border-slate-200">
-                <th class="sticky-col text-left font-black text-slate-900 uppercase text-[10px] px-8 bg-slate-50">Personnel</th>`;
+            let html = `<table class="w-auto border-collapse"><thead><tr class="bg-slate-50 border-b-2 border-slate-200">
+                <th class="sticky-col text-left font-black text-slate-900 uppercase text-[10px] bg-slate-50">Name</th>`;
             
             const dates = [];
             for(let i=0; i<days; i++) {
                 const d = new Date(start); d.setDate(start.getDate() + i);
                 const weekday = WEEKDAYS[d.getDay()];
                 dates.push({ iso: d.toISOString().split('T')[0], day: d.getDate() });
-                html += `<th class="p-4 text-center border-r border-slate-200 min-w-[85px] sm:min-w-[110px]">
-                    <div class="text-[9px] text-indigo-600 font-black">${weekday}</div>
-                    <div class="text-slate-900 font-black text-sm">${d.getDate()}</div>
+                html += `<th class="text-center border-r border-slate-200">
+                    <div class="preview-header-wrap">
+                        <span class="text-indigo-600 font-black">${weekday}</span>
+                        <span class="text-slate-900 font-black">${d.getDate()}</span>
+                    </div>
                 </th>`;
             }
             html += `</tr></thead><tbody class="divide-y divide-slate-200">`;
             
             staff.forEach(p => {
-                html += `<tr><td class="sticky-col font-black text-slate-800 text-sm px-8 bg-white">${p.name}</td>`;
+                html += `<tr><td class="sticky-col font-black text-slate-800 bg-white">${p.name}</td>`;
                 dates.forEach(d => {
                     const key = `${p.name}-${d.iso}`;
                     const entry = registry[key];
                     const val = entry?.val || '-';
                     const tweakClass = entry?.tweak ? 'is-tweak-preview' : '';
                     
-                    html += `<td class="p-0 border-r border-slate-100 bg-white">
+                    html += `<td class="border-r border-slate-100 bg-white">
                         <div class="preview-cell shift-${val} ${tweakClass}">${val}</div>
                     </td>`;
                 });
